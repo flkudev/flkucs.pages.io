@@ -32,7 +32,7 @@ function join(data) {
   }
   if (room.winner || room.members.size >= 12) fail('Pokój zakończony lub pełny.');
   const id = room.next++, token = randomBytes(24).toString('hex');
-  room.members.set(token, {id, team:data.team === 'T' ? 'T' : 'CT', pose:null, hp:100, armor:100, kills:0, deaths:0, life:1, seq:0, seen:Date.now(), shield:Date.now()+2000});
+  room.members.set(token, {id, team:data.team === 'T' ? 'T' : 'CT', pose:null, hp:100, armor:100, kills:0, deaths:0, life:1, ackHit:0, seq:0, seen:Date.now(), shield:Date.now()+2000});
   return {code, token, id, map:room.map};
 }
 function sync(room, p, data) {
@@ -48,6 +48,11 @@ function sync(room, p, data) {
       if (p.pose && s[11] !== p.pose[11]) p.shield = 0;
       p.pose = s;
       for (const h of (Array.isArray(data.hits) ? data.hits.slice(0,32) : [])) {
+        // A newer pose may arrive first and carry the same unacknowledged hits.
+        if (h?.event !== undefined) {
+          if (!Number.isSafeInteger(h.event) || h.event <= p.ackHit) continue;
+          p.ackHit = h.event;
+        }
         const v = players.find(m=>m.id===h.id);
         if (!v || v===p || !v.pose || !v.hp || v.shield>now || h.life!==v.life || !Number.isFinite(h.dmg) || !Number.isFinite(h.pen)) continue;
         const raw = Math.max(0,Math.min(500,h.dmg));
@@ -61,7 +66,7 @@ function sync(room, p, data) {
     if (!p.hp && now>=p.respawn) { p.life++; p.hp=100; p.armor=100; p.pose=null; p.shield=now+2000; }
   }
   if (!room.end && players.filter(m=>m.pose).length >= 2) room.end = now + 300000;
-  return {timer:room.end ? Math.max(0,(room.end-now)/1000) : 300, winner:room.winner, players:[...players,...room.finalPlayers.values()].map(({id,team,pose,hp,armor,kills,deaths,life,attacker,respawn})=>({respawnIn:Math.max(0,((respawn||0)-now)/1000),id,team,pose,hp,armor,kills,deaths,life,attacker}))};
+  return {ackHit:p.ackHit,timer:room.end ? Math.max(0,(room.end-now)/1000) : 300, winner:room.winner, players:[...players,...room.finalPlayers.values()].map(({id,team,pose,hp,armor,kills,deaths,life,attacker,respawn})=>({respawnIn:Math.max(0,((respawn||0)-now)/1000),id,team,pose,hp,armor,kills,deaths,life,attacker}))};
 }
 
 const server = http.createServer(async (req,res)=>{
