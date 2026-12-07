@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: strike-zone-2
+    runtime: node
+    plan: free
+    buildCommand: >-
+      node --check server.mjs &&
+      node -e "const fs=require('node:fs');fs.writeFileSync('index.html',require('node:zlib').gunzipSync(fs.readFileSync('index.html.gz')))"
+    startCommand: node server.mjs
+    healthCheckPath: /health
